@@ -48,6 +48,9 @@ function formatAddress(a: Order["shipping_address"]): string {
     .join(", ");
 }
 
+/** Code postal d'outre-mer (97x, 98x) : hors zone de livraison, la commande est à annuler et rembourser (CGV). */
+const overseas = (a: Order["shipping_address"]) => a?.country === "FR" && /^9[78]/.test(a.postal_code?.trim() ?? "");
+
 export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<{ vue?: string }> }) {
   // Garde DANS la page (layout et page sont rendus en parallèle).
   const { admin } = await requireStaff();
@@ -329,6 +332,12 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                     <p className="font-semibold text-white">{o.customer_name ?? "—"}</p>
                     {o.customer_email && <p>{o.customer_email}</p>}
                     <p>{formatAddress(o.shipping_address)}</p>
+                    {o.status === "paid" && overseas(o.shipping_address) && (
+                      <p className="mt-2 font-semibold text-amber-300">
+                        ⚠️ Adresse d’outre-mer : hors zone de livraison (France métropolitaine et Corse). À annuler et
+                        rembourser, comme le prévoient les CGV.
+                      </p>
+                    )}
                   </div>
                 )}
 

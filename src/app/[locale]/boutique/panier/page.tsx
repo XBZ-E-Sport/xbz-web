@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import CartView, { type CartProduct } from "@/components/CartView";
 import ClientMessages from "@/components/ClientMessages";
 import { getProducts } from "@/lib/boutique";
-import { shippingEuros } from "@/lib/shop";
+import { shippingRates } from "@/lib/shop";
 import { pageMetadata } from "@/lib/site";
 import { isShopOpen } from "@/lib/stripe";
 
@@ -45,6 +45,7 @@ export default async function CartPage({ params }: PageProps) {
     available: p.available,
     personalizable: p.personalizable,
     personalizationPrice: p.personalizationPrice,
+    weightG: p.weightG,
     variants: p.variants,
   }));
 
@@ -54,7 +55,7 @@ export default async function CartPage({ params }: PageProps) {
         {t("title")}
       </h1>
       <ClientMessages locale={locale} clients={["CartView"]}>
-        <CartView products={products} shipping={shippingEuros()} open={isShopOpen()} />
+        <CartView products={products} shipping={await shippingRates()} open={isShopOpen()} />
       </ClientMessages>
     </div>
   );

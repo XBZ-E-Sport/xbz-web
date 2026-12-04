@@ -9,7 +9,9 @@ import { CACHE_TAGS, revalidateLocalizedPath } from "@/lib/cache";
 import { orderNumber } from "@/lib/order-number";
 import { sendOrderConfirmationAfterResponse } from "@/lib/order-confirmation";
 import { stripe } from "@/lib/stripe";
+import { colissimoPrice } from "@/lib/boxtal";
 import { formatEuros } from "@/lib/money";
+import { WEIGHT_BRACKETS_G, parcelGrams, shippingFor, type ShippingRates } from "@/lib/shipping";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { localizedPath, siteConfig } from "@/lib/site";
 
@@ -34,17 +36,38 @@ type Admin = ReturnType<typeof createAdminClient>;
  */
 export const RESERVATION_MINUTES = 32;
 
-/** Pays de livraison (Stripe refuse les autres adresses). */
-export const SHIPPING_COUNTRIES = ["FR", "BE", "LU", "CH", "MC", "DE", "ES", "IT", "NL", "PT"] as const;
+/** Pays de livraison (Stripe refuse les autres adresses) : France métropolitaine et Corse, en Colissimo. */
+export const SHIPPING_COUNTRIES = ["FR"] as const;
 
 /** Cookie (httpOnly) qui retient la commande en cours de ce navigateur. */
 export const CHECKOUT_COOKIE = "xbz_checkout";
 
-/** Frais de port par commande, en euros (SHIPPING_FLAT_EUR, défaut 4,90). */
+/** Prix de secours du port, en euros (SHIPPING_FLAT_EUR, défaut 4,90) : poids inconnu ou Boxtal indisponible. */
 export function shippingEuros(): number {
   const raw = process.env.SHIPPING_FLAT_EUR;
   const euros = raw === undefined || raw.trim() === "" ? 4.9 : Number(raw.replace(",", "."));
   return Number.isFinite(euros) && euros >= 0 ? Math.round(euros * 100) / 100 : 4.9;
+}
+
+/** Port par tranche de poids : devis Boxtal (24 h en cache), prix de secours pour une tranche sans devis. */
+export async function shippingRates(): Promise<ShippingRates> {
+  const fallback = shippingEuros();
+  const brackets = await Promise.all(WEIGHT_BRACKETS_G.map(async (g) => (await colissimoPrice(g)) ?? fallback));
+  return { brackets, fallback };
+}
+
+/** Port de la commande : poids des articles relus en base, prix de la tranche du colis. */
+async function orderShipping(admin: Admin, lines: CartLine[]): Promise<number> {
+  const { data, error } = await admin
+    .from("product_variants")
+    .select("id, product:products(weight_g)")
+    .in("id", [...new Set(lines.map((l) => l.variantId))]);
+  // Colonne absente (migration pas passée) ou panne : poids inconnu, prix de secours.
+  if (error && error.code !== "42703") console.error("[boutique] poids des articles :", error.code, error.message);
+  const rows = (error ? [] : (data ?? [])) as unknown as { id: string; product: { weight_g: number | null } | null }[];
+  const weight = new Map(rows.map((r) => [r.id, r.product?.weight_g ?? null]));
+  const grams = parcelGrams(lines.map((l) => ({ weightG: weight.get(l.variantId), quantity: l.quantity })));
+  return shippingFor(grams, await shippingRates());
 }
 
 export type OrderItem = {
@@ -124,7 +147,7 @@ export async function reserveOrder(admin: Admin, lines: CartLine[], locale: stri
       quantity: l.quantity,
       ...(l.print ? { print_name: l.print.name ?? null, print_number: l.print.number ?? null } : {}),
     })),
-    p_shipping: shippingEuros(),
+    p_shipping: await orderShipping(admin, lines),
     p_locale: locale,
     p_ttl_minutes: RESERVATION_MINUTES,
   });

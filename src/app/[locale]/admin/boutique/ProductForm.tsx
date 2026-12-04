@@ -32,6 +32,8 @@ export type ProductRow = {
   /** Personnalisation nom / numéro proposée (absent tant que la migration n'est pas passée). */
   personalizable?: boolean;
   personalization_price?: number | string | null;
+  /** Poids d'un article en grammes (absent tant que la migration des frais de port n'est pas passée). */
+  weight_g?: number | null;
 };
 
 export default function ProductForm({
@@ -40,6 +42,7 @@ export default function ProductForm({
   submitLabel,
   sizeGuide = false,
   personalization = false,
+  weight = false,
 }: {
   action: AdminAction;
   product?: ProductRow;
@@ -48,6 +51,8 @@ export default function ProductForm({
   sizeGuide?: boolean;
   /** Réglage « personnalisation » (colonnes présentes en base). */
   personalization?: boolean;
+  /** Champ « poids » (colonne présente en base). */
+  weight?: boolean;
 }) {
   // Préfixe d'id unique par instance (une même page affiche plusieurs formulaires).
   const uid = product ? `product-${product.id}` : "product-new";
@@ -110,6 +115,25 @@ export default function ProductForm({
           className={inputCls}
         />
       </div>
+
+      {weight && (
+        <div className="block">
+          <label htmlFor={`${uid}-weight`} className={labelCls}>
+            Poids d’un article (g)
+          </label>
+          <input
+            id={`${uid}-weight`}
+            name="weight_g"
+            type="number"
+            min={1}
+            max={30000}
+            step={1}
+            defaultValue={product?.weight_g ?? ""}
+            placeholder="ex. 250 (vide : port au prix de secours)"
+            className={inputCls}
+          />
+        </div>
+      )}
 
       <div className="block">
         <label htmlFor={`${uid}-icon`} className={labelCls}>

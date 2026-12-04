@@ -215,7 +215,7 @@ describe("textes légaux rendus (vrais messages, vraies valeurs)", () => {
     for (const fact of [LEGAL.name, LEGAL.rna, LEGAL.siren, LEGAL.siret, LEGAL.vat, LEGAL.address, LEGAL.email]) {
       expect(seller).toContain(fact);
     }
-    expect(t("effective", v)).toContain(locale === "fr" ? "5 octobre 2026" : "5 October 2026");
+    expect(t("effective", v)).toContain(locale === "fr" ? "4 décembre 2026" : "4 December 2026");
     expect(t("retractationBody", v)).toContain(LEGAL.returnAddress);
     expect(t("retractationForm", v)).toContain(LEGAL.email);
     expect(t("garantiesBody", v)).toContain(LEGAL.email);
@@ -250,40 +250,32 @@ describe("textes légaux rendus (vrais messages, vraies valeurs)", () => {
   });
 
   it.each([
-    ["fr", "10 jours ouvrés", /Suisse[^.]*douane|douane[^.]*Suisse/],
-    ["en", "10 working days", /Switzerland[^.]*customs|customs[^.]*Switzerland/],
-  ] as const)("CGV (%s) : délai ferme de livraison et mention des droits de douane hors UE", (locale, delay, customs) => {
+    ["fr", "10 jours ouvrés"],
+    ["en", "10 working days"],
+  ] as const)("CGV (%s) : délai ferme de livraison, plus aucune mention de douane", (locale, delay) => {
     const delivery = translator(locale, "cgv")("livraisonBody", legalValues(locale));
     expect(delivery).toContain(delay);
     expect(delivery).not.toMatch(/indicatif|indicative/);
-    expect(delivery).toMatch(customs);
+    expect(delivery).not.toMatch(/douane|customs|Suisse|Switzerland/);
   });
 
-  it("CGV : la zone de livraison annoncée est EXACTEMENT celle que Stripe accepte", () => {
-    const NAMES: Record<string, { fr: string; en: string }> = {
-      FR: { fr: "France", en: "France" },
-      BE: { fr: "Belgique", en: "Belgium" },
-      LU: { fr: "Luxembourg", en: "Luxembourg" },
-      CH: { fr: "Suisse", en: "Switzerland" },
-      MC: { fr: "Monaco", en: "Monaco" },
-      DE: { fr: "Allemagne", en: "Germany" },
-      ES: { fr: "Espagne", en: "Spain" },
-      IT: { fr: "Italie", en: "Italy" },
-      NL: { fr: "Pays-Bas", en: "the Netherlands" },
-      PT: { fr: "Portugal", en: "Portugal" },
-    };
-    // Un pays ajouté côté Stripe sans être annoncé dans les CGV (ou l'inverse) fait échouer ce test.
-    expect(Object.keys(NAMES).sort()).toEqual([...SHIPPING_COUNTRIES].sort());
+  it("CGV, panier et fiche produit : la zone de livraison est celle que Stripe accepte (France métropolitaine et Corse)", () => {
+    // Un pays ajouté côté Stripe sans mise à jour des textes (ou l'inverse) fait échouer ce test.
+    expect([...SHIPPING_COUNTRIES]).toEqual(["FR"]);
     for (const locale of ["fr", "en"] as const) {
       const delivery = translator(locale, "cgv")("livraisonBody", legalValues(locale));
-      for (const code of SHIPPING_COUNTRIES) expect(delivery, `${locale} ${code}`).toContain(NAMES[code][locale]);
-      // Le panier et la fiche produit citent les mêmes pays et préviennent des droits de douane.
+      expect(delivery).toMatch(locale === "fr" ? /uniquement en France métropolitaine, Corse comprise/ : /only to metropolitan France, including Corsica/);
+      // Hors zone (outre-mer) : annulation et remboursement intégral annoncés.
+      expect(delivery).toMatch(locale === "fr" ? /annulée et intégralement remboursée/ : /cancelled and refunded in full/);
       for (const [ns, key] of [["cart", "shippingNote"], ["product", "deliveryText"]] as const) {
         const note = MESSAGES[locale][ns][key as never] as string;
-        for (const code of SHIPPING_COUNTRIES.filter((c) => c !== "FR")) expect(note, `${locale} ${ns} ${code}`).toContain(NAMES[code][locale]);
-        expect(note, `${locale} ${ns}`).toMatch(/Suisse|Switzerland/);
-        expect(note, `${locale} ${ns}`).toMatch(/douane|customs/);
+        expect(note, `${locale} ${ns}`).toMatch(locale === "fr" ? /France métropolitaine et en Corse uniquement/ : /metropolitan France and Corsica only/);
+        expect(note, `${locale} ${ns}`).toMatch(/poids|weight/);
       }
+      // Description des fiches produit (moteurs de recherche, partages) : même zone.
+      const meta = MESSAGES[locale].product.metaFallback as string;
+      expect(meta).toMatch(locale === "fr" ? /France métropolitaine et en Corse/ : /metropolitan France and Corsica/);
+      expect(meta).not.toMatch(/Europe/);
     }
   });
 

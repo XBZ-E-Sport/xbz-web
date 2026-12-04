@@ -13,11 +13,12 @@ import { LEGAL } from "@/lib/legal";
 import { removeFromCart, setCartQuantity, useCart } from "@/lib/cart-store";
 import { formatEuros } from "@/lib/money";
 import { printText } from "@/lib/personalization";
+import { parcelGrams, shippingFor, type ShippingRates } from "@/lib/shipping";
 
 /** Ce dont le panier a besoin du catalogue (rien de plus ne part au navigateur). */
 export type CartProduct = Pick<
   Product,
-  "slug" | "name" | "price" | "image" | "icon" | "available" | "personalizable" | "personalizationPrice"
+  "slug" | "name" | "price" | "image" | "icon" | "available" | "personalizable" | "personalizationPrice" | "weightG"
 > & {
   variants: ProductVariant[];
 };
@@ -48,6 +49,7 @@ const ERRORS: Record<string, string> = {
   payment: "errPayment",
   forbidden: "errInvalid",
   personalization: "errPersonalization",
+  shipping: "errShipping",
 };
 
 const noop = () => () => {};
@@ -104,7 +106,8 @@ export default function CartView({
   open,
 }: {
   products: CartProduct[];
-  shipping: number;
+  /** Port par tranche de poids (même calcul qu'au paiement). */
+  shipping: ShippingRates;
   /** Paiement en ligne activé (Stripe configuré). */
   open: boolean;
 }) {
@@ -121,6 +124,8 @@ export default function CartView({
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState<Set<string>>(() => new Set());
   const [cancelled, setCancelled] = useState(false);
+  // Port recalculé par le serveur au clic sur « Payer » : vaut pour ce colis-là seulement.
+  const [quoted, setQuoted] = useState<{ parcel: string; amount: number } | null>(null);
   // Paiement ouvert par un autre onglet (ou abandonné en fermant l'onglet) : l'annulation est
   // proposée, jamais imposée. Lu dès le premier rendu : tant qu'il dure, le stock affiché
   // décompte encore la réservation de ce navigateur, donc le panier n'est ni corrigé ni payable.
@@ -169,7 +174,12 @@ export default function CartView({
   // Pièces personnalisées payables : accordent « un article » / « N articles » dans l'avertissement.
   const printCount = payable.reduce((n, r) => (r.line.print ? n + r.line.quantity : n), 0);
   const hasPrint = printCount > 0;
-  const total = payable.length ? subtotal + shipping : 0;
+  const parcel = JSON.stringify(payable.map((r) => [r.line.variantId, r.line.quantity]));
+  const shippingCost =
+    quoted?.parcel === parcel
+      ? quoted.amount
+      : shippingFor(parcelGrams(payable.map((r) => ({ weightG: r.product?.weightG, quantity: r.line.quantity }))), shipping);
+  const total = payable.length ? subtotal + shippingCost : 0;
 
   // Quantité au-delà du stock affiché (pièces vendues depuis l'ajout) : on la
   // ramène au disponible plutôt que de faire payer autre chose que ce qu'on voit.
@@ -273,9 +283,10 @@ export default function CartView({
           })),
           locale,
           terms: true,
+          shipping: shippingCost,
         }),
       });
-      const data: { ok?: boolean; url?: string; tab?: string; code?: string; unavailable?: string[] } = await res
+      const data: { ok?: boolean; url?: string; tab?: string; code?: string; unavailable?: string[]; shipping?: number } = await res
         .json()
         .catch(() => ({}));
       if (res.ok && data.ok && data.url) {
@@ -290,6 +301,11 @@ export default function CartView({
         router.refresh();
       }
       if (data.code === "personalization") router.refresh();
+      // Port recalculé : montant du serveur pour ce colis, et tarifs relus pour les suivants.
+      if (data.code === "shipping") {
+        if (typeof data.shipping === "number") setQuoted({ parcel, amount: data.shipping });
+        router.refresh();
+      }
       setError(t(ERRORS[data.code ?? ""] ?? "errPayment"));
     } catch {
       setError(t("errNetwork"));
@@ -458,7 +474,7 @@ export default function CartView({
           </div>
           <div className="flex justify-between text-neutral-300">
             <dt>{t("shipping")}</dt>
-            <dd>{payable.length ? formatEuros(shipping, locale) : "—"}</dd>
+            <dd>{payable.length ? formatEuros(shippingCost, locale) : "—"}</dd>
           </div>
           <div className="flex justify-between border-t border-white/10 pt-2 text-base font-bold text-white">
             <dt>{t("total")}</dt>

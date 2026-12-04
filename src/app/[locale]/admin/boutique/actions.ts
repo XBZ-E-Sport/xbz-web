@@ -57,6 +57,17 @@ function personalizationPriceField(fd: FormData): number {
   return Math.round(n * 100) / 100;
 }
 
+/** Poids d'un article en grammes (frais de port) : vide = inconnu (prix de secours), refusé s'il est illisible. */
+function weightField(fd: FormData): number | null {
+  const raw = field(fd, "weight_g");
+  if (raw === "") return null;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0 || n > 30000) {
+    throw new AdminError("Poids illisible : saisis un nombre entier de grammes, par exemple 250 (30 000 au plus).");
+  }
+  return n;
+}
+
 /** Normalise un texte en slug URL-safe (ex: "Maillot XBZ !" → "maillot-xbz"). */
 function slugify(input: string): string {
   return input
@@ -114,6 +125,8 @@ async function buildRow(admin: AdminClient, formData: FormData, slug: string) {
   const price = priceField(formData, "price");
   const available = formData.get("available") === "on";
   if (available && price === 0) throw new AdminError("Un produit « En vente » doit avoir un prix supérieur à 0 €.");
+  // Poids : seulement si le formulaire le propose (migration des frais de port passée).
+  const weight = formData.has("weight_g") && { weight_g: weightField(formData) };
   const personalization = formData.has("personalization_price") && {
     personalizable: formData.get("personalizable") === "on",
     personalization_price: personalizationPriceField(formData),
@@ -151,6 +164,7 @@ async function buildRow(admin: AdminClient, formData: FormData, slug: string) {
     // pas tant que la migration de personnalisation n'est pas passée). Le champ du
     // supplément est toujours envoyé avec elle : la case décochée, elle, est absente.
     ...personalization,
+    ...weight,
     // Guide des tailles : seulement si le formulaire le propose (il ne le
     // propose pas tant que la migration des pages produit n'est pas passée).
     ...(formData.has("size_guide") && {

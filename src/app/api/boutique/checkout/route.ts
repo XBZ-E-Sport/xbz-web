@@ -32,6 +32,7 @@ import { absoluteUrl, localizedPath } from "@/lib/site";
 //   terms       422  CGV non acceptées
 //   stock       409  une ou plusieurs tailles plus disponibles (`unavailable`)
 //   personalization 422  personnalisation refusée (produit qui ne la propose plus, texte invalide)
+//   shipping    409  port recalculé différent de celui affiché (`shipping` : le nouveau montant)
 //   payment     502  Stripe n'a pas pu ouvrir la page de paiement
 
 export const runtime = "nodejs";
@@ -66,7 +67,7 @@ export async function POST(request: Request) {
     }
   }
 
-  let body: { lines?: unknown; locale?: unknown; terms?: unknown };
+  let body: { lines?: unknown; locale?: unknown; terms?: unknown; shipping?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -108,6 +109,13 @@ export async function POST(request: Request) {
     return fail(502, "payment");
   }
   const { order } = reserved;
+  // Le port facturé doit être celui que le panier affichait (bouton « obligation de paiement ») :
+  // devis Boxtal renouvelé entre-temps, poids modifié… on rend le stock et le panier affiche le
+  // nouveau montant avant un second clic. Un ancien panier (sans `shipping`) n'est pas vérifié.
+  if (typeof body.shipping === "number" && Math.round(body.shipping * 100) !== Math.round(Number(order.shipping) * 100)) {
+    await abandonOrder(admin, order.id).catch(() => false);
+    return fail(409, "shipping", { shipping: Number(order.shipping) });
+  }
 
   const t = await getTranslations({ locale, namespace: "checkout" });
   let url: string | null = null;

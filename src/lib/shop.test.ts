@@ -11,6 +11,8 @@ vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn() }
 vi.mock("next/server", () => ({ after: (fn: () => unknown) => void fn() }));
 const confirmation = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock("@/lib/order-confirmation", () => ({ sendOrderConfirmationAfterResponse: confirmation.send }));
+const boxtal = vi.hoisted(() => ({ price: vi.fn<(grams: number) => Promise<number | null>>(async () => null) }));
+vi.mock("@/lib/boxtal", () => ({ colissimoPrice: boxtal.price }));
 
 import {
   abandonOrder,
@@ -195,10 +197,33 @@ describe("reserveOrder", () => {
     const admin = fakeAdmin({ rpc: () => ({ data: order, error: null }) });
     const r = await reserveOrder(admin as unknown as Admin, lines, "fr");
     expect(r).toEqual({ ok: true, order });
-    expect(admin.calls[0]).toMatchObject({
+    expect(admin.calls[1]).toMatchObject({
       op: "rpc:shop_reserve_order",
       args: { p_items: [{ variant_id: lines[0].variantId, quantity: 2 }], p_locale: "fr", p_ttl_minutes: 32 },
     });
+  });
+
+  it("port au poids : poids relus en base, prix Boxtal de la tranche, secours si un poids manque", async () => {
+    vi.stubEnv("SHIPPING_FLAT_EUR", "9,9");
+    boxtal.price.mockImplementation(async (grams) => (grams === 1000 ? 7.2 : null));
+    const v = lines[0].variantId;
+    const weights = (w: number | null) =>
+      fakeAdmin({ rpc: () => ({ data: order, error: null }), select: () => ({ data: [{ id: v, product: { weight_g: w } }] }) });
+    // 2 × 300 g + emballage 150 g = 750 g ; seule la tranche 1 kg a un devis ici → tranche 750 g au secours.
+    const a = weights(300);
+    await reserveOrder(a as unknown as Admin, lines, "fr");
+    expect(a.calls[0]).toMatchObject({ op: "select", table: "product_variants" });
+    expect(a.calls[1].args).toMatchObject({ p_shipping: 9.9 });
+    // 2 × 400 g + 150 g = 950 g → tranche 1 kg, devis Boxtal.
+    const b = weights(400);
+    await reserveOrder(b as unknown as Admin, lines, "fr");
+    expect(b.calls[1].args).toMatchObject({ p_shipping: 7.2 });
+    // Poids non renseigné : prix de secours.
+    const c = weights(null);
+    await reserveOrder(c as unknown as Admin, lines, "fr");
+    expect(c.calls[1].args).toMatchObject({ p_shipping: 9.9 });
+    boxtal.price.mockReset();
+    boxtal.price.mockResolvedValue(null);
   });
 
   it("transmet le nom et le numéro à imprimer (null pour l'absent) et laisse intacte une ligne ordinaire", async () => {
@@ -211,12 +236,12 @@ describe("reserveOrder", () => {
       "fr",
     );
     expect(r.ok).toBe(true);
-    expect((admin.calls[0].args as { p_items: unknown[] }).p_items).toEqual([
+    expect((admin.calls[1].args as { p_items: unknown[] }).p_items).toEqual([
       { variant_id: v, quantity: 1, print_name: "MARTIN", print_number: "10" },
     ]);
     const onlyNumber = fakeAdmin({ rpc: () => ({ data: { ...order, items: [{ ...order.items[0], print: { number: "7", extra: 0 } }] }, error: null }) });
     await reserveOrder(onlyNumber as unknown as Admin, [{ variantId: v, quantity: 1, print: { number: "7" } }], "fr");
-    expect((onlyNumber.calls[0].args as { p_items: unknown[] }).p_items).toEqual([
+    expect((onlyNumber.calls[1].args as { p_items: unknown[] }).p_items).toEqual([
       { variant_id: v, quantity: 1, print_name: null, print_number: "7" },
     ]);
   });
@@ -231,8 +256,8 @@ describe("reserveOrder", () => {
       "fr",
     );
     expect(r).toEqual({ ok: false, reason: "personalization" });
-    expect(admin.calls.map((c) => c.op)).toEqual(["rpc:shop_reserve_order", "rpc:shop_release_order"]);
-    expect(admin.calls[1].args).toEqual({ p_order: ORDER_ID });
+    expect(admin.calls.map((c) => c.op)).toEqual(["select", "rpc:shop_reserve_order", "rpc:shop_release_order"]);
+    expect(admin.calls[2].args).toEqual({ p_order: ORDER_ID });
   });
 
   it("refus de la base (produit qui ne propose pas la personnalisation, texte invalide)", async () => {
