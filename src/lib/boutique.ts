@@ -51,6 +51,8 @@ export type Product = {
   personalizable: boolean;
   /** Supplément par pièce personnalisée, en euros TTC. */
   personalizationPrice: number;
+  /** Poids d'un article, en grammes (frais de port) ; absent ou null : inconnu, prix de secours. */
+  weightG?: number | null;
   variants: ProductVariant[]; // tailles, dans l'ordre du back-office
 };
 
@@ -68,6 +70,7 @@ const BASE_COLS = "slug, name, name_en, description, description_en, price, cate
 const PAGE_COLS = "images, size_guide, size_guide_en"; // migration_pages_produit_02102026.sql
 const PERSO_COLS = "personalizable, personalization_price"; // migration_personnalisation_05102026.sql
 const VARIANT_COLS = "variants:product_variants(id, size, stock, position)"; // migration boutique
+const WEIGHT_COLS = "weight_g"; // migration_frais_de_port_04122026.sql
 
 /**
  * Colonnes demandées, de la plus complète à la plus ancienne : le code peut
@@ -76,6 +79,7 @@ const VARIANT_COLS = "variants:product_variants(id, size, stock, position)"; // 
  * le catalogue.
  */
 const COLUMN_SETS = [
+  `${BASE_COLS}, ${PERSO_COLS}, ${PAGE_COLS}, ${WEIGHT_COLS}, ${VARIANT_COLS}`,
   `${BASE_COLS}, ${PERSO_COLS}, ${PAGE_COLS}, ${VARIANT_COLS}`,
   `${BASE_COLS}, ${PAGE_COLS}, ${VARIANT_COLS}`,
   `${BASE_COLS}, ${PERSO_COLS}, ${VARIANT_COLS}`,
@@ -108,6 +112,7 @@ type ProductRow = {
   available: boolean | null;
   personalizable?: boolean | null;
   personalization_price?: number | string | null;
+  weight_g?: number | null;
   variants?: { id: string; size: string | null; stock: number | null; position: number | null }[] | null;
 };
 
@@ -126,6 +131,7 @@ function toProduct(row: ProductRow, locale: string): Product {
     available: Boolean(row.available),
     personalizable: row.personalizable === true,
     personalizationPrice: Math.max(0, Number(row.personalization_price ?? 0)) || 0,
+    weightG: row.weight_g ?? null,
     variants: (row.variants ?? [])
       .slice()
       .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))

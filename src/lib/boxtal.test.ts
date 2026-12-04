@@ -1,0 +1,82 @@
+// @vitest-environment node
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+import { colissimoPrice, parseQuote, roundUpTenth } from "@/lib/boxtal";
+
+// Extrait d'une réponse de /cotation (forme de l'exemple de la documentation Boxtal v1).
+const offer = (op: string, service: string, ttc: string) =>
+  `<offer><mode>COM</mode><price><currency>EUR</currency><tax-exclusive>1</tax-exclusive><tax-inclusive>${ttc}</tax-inclusive></price>` +
+  `<operator><code>${op}</code><label>x</label></operator><service><code>${service}</code></service></offer>`;
+const xml = (...offers: string[]) => `<?xml version="1.0"?><cotation><shipment>${offers.join("")}</shipment></cotation>`;
+
+describe("devis Boxtal", () => {
+  beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("lit le prix TTC de l'offre Colissimo domicile, pas d'une autre", () => {
+    expect(parseQuote(xml(offer("CHRP", "ChronoShoptoShop", "4.50"), offer("POFR", "ColissimoAccess", "9.36")))).toBe(9.36);
+    expect(parseQuote(xml(offer("CHRP", "ChronoShoptoShop", "4.50")))).toBeNull();
+    expect(parseQuote("<error>bad</error>")).toBeNull();
+  });
+
+  it("arrondi au 0,10 € supérieur, sans erreur de virgule flottante", () => {
+    expect(roundUpTenth(9.36)).toBe(9.4);
+    expect(roundUpTenth(9.3)).toBe(9.3);
+    expect(roundUpTenth(8.01)).toBe(8.1);
+  });
+
+  it("sans clés : aucun appel, null (prix de secours)", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("BOXTAL_ACCESS_KEY", "");
+    expect(await colissimoPrice(1000)).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("appel authentifié, poids en kg, offre Colissimo demandée ; erreur HTTP → null", async () => {
+    vi.stubEnv("BOXTAL_ACCESS_KEY", "ak");
+    vi.stubEnv("BOXTAL_SECRET_KEY", "sk");
+    vi.stubEnv("BOXTAL_API_URL", "https://test.envoimoinscher.com/api/v1");
+    const fetchMock = vi.fn(async () => new Response(xml(offer("POFR", "ColissimoAccess", "7.21")), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await colissimoPrice(750)).toBe(7.3);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit & { next?: { revalidate?: number } }];
+    // Cache de données de fetch, 24 h : même clé (URL, en-têtes) pour le panier et le paiement.
+    expect(init.next).toEqual({ revalidate: 86400 });
+    const u = new URL(url);
+    expect(u.origin + u.pathname).toBe("https://test.envoimoinscher.com/api/v1/cotation");
+    expect(u.searchParams.get("colis_1.poids")).toBe("0.75");
+    expect(u.searchParams.get("offers[0]")).toBe("POFRColissimoAccess");
+    expect(u.searchParams.get("destinataire.pays")).toBe("FR");
+    expect((init.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from("ak:sk").toString("base64")}`);
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<error/>", { status: 401 })));
+    expect(await colissimoPrice(750)).toBeNull();
+  });
+
+  it("Boxtal muet : abandon au bout de 5 s même si la requête ignore son signal (renouvellement par Next)", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("BOXTAL_ACCESS_KEY", "ak");
+    vi.stubEnv("BOXTAL_SECRET_KEY", "sk");
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+    const price = colissimoPrice(750);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await price).toBeNull();
+  });
+
+  it("devis resservi par le cache depuis plus de 3 jours (Boxtal ne répond plus) : null, prix de secours", async () => {
+    vi.stubEnv("BOXTAL_ACCESS_KEY", "ak");
+    vi.stubEnv("BOXTAL_SECRET_KEY", "sk");
+    const reply = (date: Date) =>
+      new Response(xml(offer("POFR", "ColissimoAccess", "7.21")), { status: 200, headers: { date: date.toUTCString() } });
+    vi.stubGlobal("fetch", vi.fn(async () => reply(new Date(Date.now() - 2 * 86400_000))));
+    expect(await colissimoPrice(750)).toBe(7.3);
+    vi.stubGlobal("fetch", vi.fn(async () => reply(new Date(Date.now() - 4 * 86400_000))));
+    expect(await colissimoPrice(750)).toBeNull();
+  });
+});

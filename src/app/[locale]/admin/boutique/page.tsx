@@ -28,6 +28,8 @@ export default async function AdminBoutiquePage() {
   const PAGE = "images, size_guide, size_guide_en";
   const PERSO = "personalizable, personalization_price";
   const attempts = [
+    // Poids (migration des frais de port), avec tout le reste : sinon on retombe sur les essais suivants.
+    { page: true, perso: true, weight: true, cols: `${base}, ${PERSO}, ${PAGE}, weight_g` },
     { page: true, perso: true, cols: `${base}, ${PERSO}, ${PAGE}` },
     { page: true, perso: false, cols: `${base}, ${PAGE}` },
     { page: false, perso: true, cols: `${base}, ${PERSO}` },
@@ -35,6 +37,7 @@ export default async function AdminBoutiquePage() {
   ];
   let pageColumns = false;
   let persoColumns = false;
+  let weightColumn = false;
   let data: unknown[] | null = null;
   let error: { code?: string; message: string } | null = null;
   for (const a of attempts) {
@@ -44,6 +47,7 @@ export default async function AdminBoutiquePage() {
     if (!error) {
       pageColumns = a.page;
       persoColumns = a.perso;
+      weightColumn = "weight" in a;
       break;
     }
     // Seule une colonne absente justifie de redemander moins ; toute autre erreur s'affiche.
@@ -80,6 +84,7 @@ export default async function AdminBoutiquePage() {
           submitLabel="Ajouter le produit"
           sizeGuide={pageColumns}
           personalization={persoColumns}
+          weight={weightColumn}
         />
       </section>
 
@@ -124,6 +129,11 @@ export default async function AdminBoutiquePage() {
                       {p.active && p.available && p.variants.every((v) => v.stock <= 0) && (
                         <span className="ml-2 rounded bg-red-500/15 px-2 py-0.5 text-xs text-red-300">rupture</span>
                       )}
+                      {weightColumn && p.active && p.available && !p.weight_g && (
+                        <span className="ml-2 rounded bg-amber-500/15 px-2 py-0.5 text-xs text-amber-300">
+                          poids ? (port au prix de secours)
+                        </span>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -147,7 +157,14 @@ export default async function AdminBoutiquePage() {
                       submitLabel="Enregistrer"
                       sizeGuide={pageColumns}
                       personalization={persoColumns}
+                      weight={weightColumn}
                     />
+                    {!weightColumn && (
+                      <p className="mt-3 rounded-lg bg-white/5 p-3 text-sm text-neutral-400">
+                        Poids (frais de port au poids) : exécute la migration
+                        « migration_frais_de_port_04122026.sql » dans Supabase pour l’activer.
+                      </p>
+                    )}
                     {!persoColumns && (
                       <p className="mt-3 rounded-lg bg-white/5 p-3 text-sm text-neutral-400">
                         Personnalisation nom et numéro : exécute la migration

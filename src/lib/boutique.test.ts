@@ -84,12 +84,13 @@ describe("catalogue", () => {
     db.replies = [
       { data: null, error: { code: "42703", message: "column products.images does not exist" } },
       { data: null, error: { code: "42703", message: "column products.images does not exist" } },
+      { data: null, error: { code: "42703", message: "column products.images does not exist" } },
       { data: [old], error: null },
     ];
     const [p] = await getProducts("fr");
-    expect(db.selects).toHaveLength(3);
-    expect(db.selects[2]).not.toContain("images");
-    expect(db.selects[2]).toContain("variants:product_variants");
+    expect(db.selects).toHaveLength(4);
+    expect(db.selects[3]).not.toContain("images");
+    expect(db.selects[3]).toContain("variants:product_variants");
     expect(p.images).toEqual([row.image]);
     expect(p.sizeGuide).toBeNull();
     expect(p.variants).toHaveLength(2);
@@ -109,6 +110,18 @@ describe("catalogue", () => {
     expect((await getProducts("fr"))[0]).toMatchObject({ personalizable: false, personalizationPrice: 0 });
   });
 
+  it("poids lu (frais de port) ; colonne absente : poids inconnu, catalogue intact", async () => {
+    db.replies = [{ data: [{ ...row, weight_g: 250 }], error: null }];
+    expect(db.selects).toHaveLength(0);
+    expect((await getProducts("fr"))[0].weightG).toBe(250);
+    expect(db.selects[0]).toContain("weight_g");
+    db.replies = [{ data: null, error: { code: "42703", message: "column products.weight_g does not exist" } }, { data: [row], error: null }];
+    const [p] = await getProducts("fr");
+    expect(db.selects.at(-1)).not.toContain("weight_g");
+    expect(p.weightG).toBeNull();
+    expect(p.images).toHaveLength(2);
+  });
+
   it("supplément négatif ou illisible : 0", async () => {
     db.replies = [{ data: [{ ...row, personalizable: true, personalization_price: "-3" }], error: null }];
     expect((await getProducts("fr"))[0].personalizationPrice).toBe(0);
@@ -119,12 +132,13 @@ describe("catalogue", () => {
   it("migration de personnalisation pas encore passée : pages produit conservées, personnalisation éteinte", async () => {
     db.replies = [
       { data: null, error: { code: "42703", message: "column products.personalizable does not exist" } },
+      { data: null, error: { code: "42703", message: "column products.personalizable does not exist" } },
       { data: [row], error: null },
     ];
     const [p] = await getProducts("fr");
-    expect(db.selects).toHaveLength(2);
-    expect(db.selects[1]).not.toContain("personalizable");
-    expect(db.selects[1]).toContain("images, size_guide, size_guide_en");
+    expect(db.selects).toHaveLength(3);
+    expect(db.selects[2]).not.toContain("personalizable");
+    expect(db.selects[2]).toContain("images, size_guide, size_guide_en");
     expect(p.personalizable).toBe(false);
     expect(p.images).toHaveLength(2);
   });

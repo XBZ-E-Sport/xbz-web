@@ -18,7 +18,9 @@ const products: CartProduct[] = [
   { slug: "mug", name: "Mug XBZ", price: 14.99, image: null, icon: "☕", available: true, personalizable: false, personalizationPrice: 0, variants: [{ id: id(3), size: "", stock: 5 }] },
 ];
 const setCart = (lines: CartLine[]) => localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(lines));
-const render = (open = true) => renderIntl(<CartView products={products} shipping={4.9} open={open} />);
+// Produits sans poids : port au prix de secours, 4,90 €.
+const RATES = { brackets: [], fallback: 4.9 };
+const render = (open = true) => renderIntl(<CartView products={products} shipping={RATES} open={open} />);
 const fetchMock = vi.fn();
 
 beforeEach(() => {
@@ -74,7 +76,7 @@ describe("CartView", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("paiement : envoie tailles et quantités (jamais de prix) puis part chez Stripe", async () => {
+  it("paiement : envoie tailles et quantités (jamais de prix ; le port affiché, pour contrôle) puis part chez Stripe", async () => {
     setCart([{ variantId: id(3), quantity: 2 }]);
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign, search: "", pathname: "/fr/boutique/panier" });
@@ -85,7 +87,32 @@ describe("CartView", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_1"));
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/boutique/checkout");
-    expect(JSON.parse(init.body)).toEqual({ lines: [{ variantId: id(3), quantity: 2 }], locale: "fr", terms: true });
+    expect(JSON.parse(init.body)).toEqual({ lines: [{ variantId: id(3), quantity: 2 }], locale: "fr", terms: true, shipping: 4.9 });
+  });
+
+  it("port au poids : tranche du colis (articles + emballage), recalculé quand le panier change", () => {
+    const weighted = products.map((p) => ({ ...p, weightG: p.slug === "mug" ? 400 : 300 }));
+    const rates = { brackets: [5, 6, 7, 8, 9, 10, 11, 12, 13], fallback: 9.9 };
+    // Mug 400 g + emballage 150 g = 550 g → tranche 750 g.
+    setCart([{ variantId: id(3), quantity: 1 }]);
+    renderIntl(<CartView products={weighted} shipping={rates} open />);
+    expect(screen.getByRole("button", { name: /obligation de paiement · 21,99/ })).toBeTruthy();
+    // 2 mugs : 950 g → tranche 1 kg.
+    fireEvent.click(screen.getByRole("button", { name: /Ajouter une pièce/ }));
+    expect(screen.getByRole("button", { name: /obligation de paiement · 37,98/ })).toBeTruthy();
+  });
+
+  it("port recalculé au paiement : le nouveau montant s'affiche, le second clic l'envoie", async () => {
+    setCart([{ variantId: id(3), quantity: 1 }]);
+    fetchMock.mockResolvedValue({ ok: false, json: async () => ({ ok: false, code: "shipping", shipping: 7.3 }) });
+    render();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: /obligation de paiement · 19,89/ }));
+    expect(await screen.findByText(fr.cart.errShipping)).toBeTruthy();
+    expect(refresh).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /obligation de paiement · 22,29/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).shipping).toBe(7.3);
   });
 
   it("stock épuisé au moment de payer : la ligne est signalée, le catalogue relu", async () => {
@@ -135,12 +162,12 @@ describe("CartView", () => {
     fetchMock.mockReturnValue(new Promise((r) => (release = r)));
     let view!: ReturnType<typeof renderIntl>;
     await act(async () => {
-      view = renderIntl(<CartView products={reserved} shipping={4.9} open />);
+      view = renderIntl(<CartView products={reserved} shipping={RATES} open />);
     });
     expect(fetchMock).toHaveBeenCalledWith("/api/boutique/cancel", { method: "POST" });
     expect(JSON.parse(localStorage.getItem(CART_STORAGE_KEY)!)).toEqual([{ variantId: id(1), quantity: 2 }]);
     // Catalogue relu (stock rendu : 2 pièces) avant la fin de l'attente.
-    view.rerender(<CartView products={products} shipping={4.9} open />);
+    view.rerender(<CartView products={products} shipping={RATES} open />);
     await act(async () => release({ ok: true, json: async () => ({ ok: true, released: true }) }));
     expect(refresh).toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
@@ -157,7 +184,7 @@ describe("CartView", () => {
     sessionStorage.setItem("xbz-checkout-tab", "1");
     fetchMock.mockRejectedValue(new Error("hors ligne"));
     await act(async () => {
-      renderIntl(<CartView products={reserved} shipping={4.9} open />);
+      renderIntl(<CartView products={reserved} shipping={RATES} open />);
     });
     await waitFor(() => expect(screen.getByText(fr.cart.errNetwork)).toBeTruthy());
     expect(screen.getByText(fr.cart.paymentElsewhere)).toBeTruthy();
@@ -249,7 +276,7 @@ describe("CartView : paiement ouvert ailleurs — garde-fous", () => {
     setCart([{ variantId: id(1), quantity: 2 }]);
     document.cookie = "xbz_checkout_open=tok-a; path=/";
     await act(async () => {
-      renderIntl(<CartView products={reserved} shipping={4.9} open />);
+      renderIntl(<CartView products={reserved} shipping={RATES} open />);
     });
     expect(JSON.parse(localStorage.getItem(CART_STORAGE_KEY)!)).toEqual([{ variantId: id(1), quantity: 2 }]);
     expect((screen.getByRole("button", { name: /obligation de paiement/ }) as HTMLButtonElement).disabled).toBe(true);
@@ -339,7 +366,7 @@ describe("CartView : articles personnalisés", () => {
     expect(JSON.parse(localStorage.getItem(CART_STORAGE_KEY)!)).toEqual([{ variantId: id(3), quantity: 1 }]);
   });
 
-  it("le paiement envoie le texte à imprimer, jamais un prix ni un supplément", async () => {
+  it("le paiement envoie le texte à imprimer, jamais un prix d'article ni un supplément", async () => {
     setCart([{ variantId: id(1), quantity: 1, print: martin }]);
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign, search: "", pathname: "/fr/boutique/panier" });
@@ -352,13 +379,14 @@ describe("CartView : articles personnalisés", () => {
       lines: [{ variantId: id(1), quantity: 1, print: martin }],
       locale: "fr",
       terms: true,
+      shipping: 4.9,
     });
   });
 
   it("personnalisation retirée de la boutique depuis l'ajout : ligne signalée, exclue du total et du paiement", () => {
     const off = products.map((p) => (p.slug === "maillot" ? { ...p, personalizable: false } : p));
     setCart([{ variantId: id(1), quantity: 1, print: martin }, { variantId: id(3), quantity: 1 }]);
-    renderIntl(<CartView products={off} shipping={4.9} open />);
+    renderIntl(<CartView products={off} shipping={RATES} open />);
     expect(screen.getByText(fr.cart.personalizationOff)).toBeTruthy();
     expect(screen.getByRole("button", { name: /obligation de paiement · 19,89/ })).toBeTruthy();
     expect(screen.queryByText(/Ton panier contient/)).toBeNull();
@@ -378,7 +406,7 @@ describe("CartView : articles personnalisés", () => {
   it("les lignes dont la personnalisation est retirée ne bloquent pas le stock des autres lignes de la taille", () => {
     const off = products.map((p) => (p.slug === "maillot" ? { ...p, personalizable: false } : p));
     setCart([{ variantId: id(1), quantity: 1, print: martin }, { variantId: id(1), quantity: 1 }]);
-    renderIntl(<CartView products={off} shipping={4.9} open />);
+    renderIntl(<CartView products={off} shipping={RATES} open />);
     const plus = screen.getByRole("button", { name: /Ajouter une pièce/ }) as HTMLButtonElement;
     // Stock 2, une pièce ordinaire au panier : la ligne « retirée » ne compte pas, on peut en ajouter une.
     expect(plus.disabled).toBe(false);

@@ -54,7 +54,7 @@ import { LEGAL } from "@/lib/legal";
 
 const VARIANT = "00000000-0000-4000-8000-000000000001";
 const ORDER = { id: "0b6f1d3e-8f1a-4a7e-9c2d-5e4f3a2b1c0d", items: [], shipping: 4.9, locale: "fr", expires_at: null };
-const good = { lines: [{ variantId: VARIANT, quantity: 1 }], locale: "fr", terms: true };
+const good = { lines: [{ variantId: VARIANT, quantity: 1 }], locale: "fr", terms: true, shipping: 4.9 };
 
 const call = (body: unknown = good, headers: Record<string, string> = {}) =>
   POST(
@@ -95,6 +95,16 @@ describe("POST /api/boutique/checkout", () => {
     expect(flag?.[2]).not.toHaveProperty("httpOnly");
     // Une seule page de paiement par commande, même si le SDK rejoue la requête.
     expect(m.create.mock.calls[0][1]).toEqual({ idempotencyKey: `checkout-${ORDER.id}` });
+  });
+
+  it("port recalculé différent de celui affiché : stock rendu, nouveau montant renvoyé, pas de page Stripe", async () => {
+    const res = await call({ ...good, shipping: 3.9 });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ ok: false, code: "shipping", shipping: 4.9 });
+    expect(m.abandon).toHaveBeenCalledWith(expect.anything(), ORDER.id);
+    expect(m.create).not.toHaveBeenCalled();
+    // Ancien panier encore ouvert pendant un déploiement (pas de `shipping`) : pas de contrôle.
+    expect((await call({ ...good, shipping: undefined })).status).toBe(200);
   });
 
   it("refuse un appel venu d'un autre site, ou qui n'est pas du JSON", async () => {

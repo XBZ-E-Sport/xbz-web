@@ -157,6 +157,23 @@ describe("personnalisation (interrupteur et supplément)", () => {
   });
 });
 
+describe("poids (frais de port)", () => {
+  it("grammes entiers ; vide = inconnu (prix de secours) ; sans le champ (migration pas passée) : jamais écrit", async () => {
+    await updateProduct(form({ id: PRODUCT, weight_g: "250" }));
+    await updateProduct(form({ id: PRODUCT, weight_g: "" }));
+    await updateProduct(form({ id: PRODUCT }));
+    expect(calls.productUpdates[0]).toMatchObject({ weight_g: 250 });
+    expect(calls.productUpdates[1]).toMatchObject({ weight_g: null });
+    expect(calls.productUpdates[2]).not.toHaveProperty("weight_g");
+  });
+
+  it.each(["0", "-5", "2,5", "40000", "lourd"])("poids « %s » : refusé avec un message, rien n'est écrit", async (value) => {
+    const result = await updateProduct(form({ id: PRODUCT, weight_g: value }));
+    expect(result).toEqual({ error: expect.stringMatching(/Poids illisible/) });
+    expect(calls.productUpdates).toHaveLength(0);
+  });
+});
+
 describe("prix", () => {
   it("vide ou illisible : refusé avec un message, rien n'est écrit (jamais 0 € en silence)", async () => {
     for (const price of ["", "abc", "-1"]) {

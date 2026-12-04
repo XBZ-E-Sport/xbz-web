@@ -61,6 +61,9 @@ et **ce qui se passe quand elle est absente** (plusieurs ont un repli silencieux
 | `DISCORD_ERROR_WEBHOOK_URL` | Salon d'alertes (erreurs serveur + navigateur) | erreurs seulement dans les logs |
 | `BREVO_API_KEY` / `MAIL_FROM_EMAIL` | E-mail des accusés de réception de rétractation (Brevo) | accusé non envoyé ; **paiement live refusé** |
 | `MAIL_FROM_NAME` | Nom affiché de l'expéditeur | « XBZ Esport » |
+| `BOXTAL_ACCESS_KEY` / `BOXTAL_SECRET_KEY` | Devis Colissimo domicile chez Boxtal (API v1) : port au poids | port au prix de secours `SHIPPING_FLAT_EUR` |
+| `BOXTAL_API_URL` | Bac à sable Boxtal (`https://test.envoimoinscher.com/api/v1`) | production |
+| `SHIPPING_FLAT_EUR` | Prix de secours du port (poids inconnu, Boxtal indisponible) | 4,90 € — **à régler au-dessus du vrai tarif** |
 | `E2E_STAFF_EMAIL` / `E2E_STAFF_PASSWORD` | Compte staff pour les E2E | parcours BDD ignorés |
 
 > ⚠️ Toute variable `NEXT_PUBLIC_*` part dans le **bundle navigateur** : jamais de secret.
@@ -207,6 +210,9 @@ correspondant :
 - `migration_rattachement_manuel_12102026.sql` — autorise `order_withdrawals.match = 'manual'`
   (rétractation rattachée à la main par le staff, affichée comme telle). Avant cette migration,
   un rattachement manuel est enregistré « exact », comme avant.
+- `migration_frais_de_port_04122026.sql` — `products.weight_g` (poids d'un article, frais de
+  port au poids). Rejouable. Le code fonctionne avant elle : port au prix de secours
+  `SHIPPING_FLAT_EUR`, champ « Poids » absent du back-office.
 
 **Rattrapage** : `migrations_a_passer_02082026.sql` regroupe les points 6, 8 et 9 plus un
 `notify pgrst, 'reload schema'` et une requête de vérification. Idempotent — c'est le
@@ -297,6 +303,14 @@ Sans `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET`, la boutique reste un aperç
 - **Commandes de test** (payées avec une clé Stripe de test, session `cs_test_…`) : badge
   « 🧪 Test » dans le back-office ; quand la boutique passe en LIVE, elles n'entrent plus dans
   l'export comptable. À supprimer après la recette (voir la checklist de recette).
+- **Frais de port au poids** — Colissimo à domicile, France métropolitaine et Corse
+  uniquement (Stripe n'accepte que `FR`). Poids d'un article saisi dans Back-office →
+  Boutique (migration `supabase/migration_frais_de_port_04122026.sql`) ; colis = articles +
+  150 g d'emballage, prix de sa tranche Colissimo (250 g … 30 kg) demandé à Boxtal et gardé
+  24 h, arrondi au 0,10 € supérieur. Le panier affiche ce port, la commande le fige à
+  « Payer ». Produit sans poids, Boxtal sans clés ou en panne : `SHIPPING_FLAT_EUR`.
+  Adresse d'outre-mer (97…, 98…) : signalée dans le back-office, à annuler et rembourser.
+  Détail : `src/lib/shipping.ts`, `src/lib/boxtal.ts`.
 - **Stock réservé 32 minutes** au départ vers Stripe, confirmé par le **webhook** signé
   (`/api/stripe/webhook`), rendu si le paiement est abandonné. Le prix fait toujours
   autorité côté base. Détail du parcours : `src/lib/shop.ts`.
