@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createTranslator } from "next-intl";
 
 vi.mock("@/lib/stripe", () => ({ stripe: () => ({}) }));
-vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), unstable_cache: <T,>(fn: T) => fn }));
 vi.mock("next/server", () => ({ after: (fn: () => unknown) => void fn() }));
 
 import fr from "../../messages/fr.json";

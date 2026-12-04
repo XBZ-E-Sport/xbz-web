@@ -34,7 +34,7 @@ vi.mock("next-intl/server", async () => {
   };
 });
 vi.mock("@/lib/stripe", () => ({ stripe: () => ({}) }));
-vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), unstable_cache: <T,>(fn: T) => fn }));
 
 import { siteConfig } from "@/lib/site";
 import {
