@@ -210,6 +210,9 @@ correspondant :
 - `migration_rattachement_manuel_12102026.sql` — autorise `order_withdrawals.match = 'manual'`
   (rétractation rattachée à la main par le staff, affichée comme telle). Avant cette migration,
   un rattachement manuel est enregistré « exact », comme avant.
+- `migration_frais_de_port_04122026.sql` — `products.weight_g` (poids d'un article, frais de
+  port au poids). Rejouable. Le code fonctionne avant elle : port au prix de secours
+  `SHIPPING_FLAT_EUR`, champ « Poids » absent du back-office.
 
 **Rattrapage** : `migrations_a_passer_02082026.sql` regroupe les points 6, 8 et 9 plus un
 `notify pgrst, 'reload schema'` et une requête de vérification. Idempotent — c'est le

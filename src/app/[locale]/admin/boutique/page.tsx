@@ -129,6 +129,11 @@ export default async function AdminBoutiquePage() {
                       {p.active && p.available && p.variants.every((v) => v.stock <= 0) && (
                         <span className="ml-2 rounded bg-red-500/15 px-2 py-0.5 text-xs text-red-300">rupture</span>
                       )}
+                      {weightColumn && p.active && p.available && !p.weight_g && (
+                        <span className="ml-2 rounded bg-amber-500/15 px-2 py-0.5 text-xs text-amber-300">
+                          poids ? (port au prix de secours)
+                        </span>
+                      )}
                     </p>
                   </div>
                 </div>

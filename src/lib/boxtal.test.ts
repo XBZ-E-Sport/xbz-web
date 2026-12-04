@@ -12,6 +12,7 @@ const xml = (...offers: string[]) => `<?xml version="1.0"?><cotation><shipment>$
 describe("devis Boxtal", () => {
   beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -56,6 +57,16 @@ describe("devis Boxtal", () => {
 
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<error/>", { status: 401 })));
     expect(await colissimoPrice(750)).toBeNull();
+  });
+
+  it("Boxtal muet : abandon au bout de 5 s même si la requête ignore son signal (renouvellement par Next)", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("BOXTAL_ACCESS_KEY", "ak");
+    vi.stubEnv("BOXTAL_SECRET_KEY", "sk");
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+    const price = colissimoPrice(750);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await price).toBeNull();
   });
 
   it("devis resservi par le cache depuis plus de 3 jours (Boxtal ne répond plus) : null, prix de secours", async () => {

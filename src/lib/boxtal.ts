@@ -26,6 +26,8 @@ export function parseQuote(xml: string): number | null {
   return null;
 }
 
+/** Délai de réponse de Boxtal, en ms. */
+const TIMEOUT_MS = 5000;
 /** Âge maximal d'un devis resservi faute de réponse de Boxtal. */
 const MAX_AGE_MS = 3 * 86400_000;
 
@@ -45,12 +47,18 @@ async function quote(grams: number): Promise<number> {
   for (const [k, v] of Object.entries(TO)) params.set(`destinataire.${k}`, v);
   const auth = Buffer.from(`${process.env.BOXTAL_ACCESS_KEY}:${process.env.BOXTAL_SECRET_KEY}`).toString("base64");
   const api = process.env.BOXTAL_API_URL?.trim() || "https://www.envoimoinscher.com/api/v1";
-  const res = await fetch(`${api}/cotation?${params}`, {
+  const call = fetch(`${api}/cotation?${params}`, {
     headers: { Authorization: `Basic ${auth}`, Accept: "application/xml" },
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
     next: { revalidate: 86400 },
+  }).then(async (r) => ({ res: r, body: await r.text() }));
+  // Next retire `signal` quand il renouvelle un devis périmé : sans cette borne, une page en
+  // régénération (ou un build) attendrait Boxtal jusqu'à 5 minutes.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`pas de réponse en ${TIMEOUT_MS / 1000} s`)), TIMEOUT_MS);
   });
-  const body = await res.text();
+  const { res, body } = await Promise.race([call, late]).finally(() => clearTimeout(timer));
   if (!res.ok) throw new Error(`HTTP ${res.status} ${body.slice(0, 200)}`);
   // Réponse en cache : son en-tête Date est celui de la réponse d'origine.
   const age = Date.now() - Date.parse(res.headers.get("date") ?? "");

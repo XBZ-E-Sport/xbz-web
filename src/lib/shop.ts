@@ -11,7 +11,7 @@ import { sendOrderConfirmationAfterResponse } from "@/lib/order-confirmation";
 import { stripe } from "@/lib/stripe";
 import { colissimoPrice } from "@/lib/boxtal";
 import { formatEuros } from "@/lib/money";
-import { WEIGHT_BRACKETS_G, parcelGrams, shippingFor, type ShippingRates } from "@/lib/shipping";
+import { WEIGHT_BRACKETS_G, parcelGrams, type ShippingRates } from "@/lib/shipping";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { localizedPath, siteConfig } from "@/lib/site";
 
@@ -56,6 +56,12 @@ export async function shippingRates(): Promise<ShippingRates> {
   return { brackets, fallback };
 }
 
+/** Port d'un colis : devis de SA tranche seulement (même résultat que shippingFor sur shippingRates). */
+export async function parcelShipping(grams: number | null): Promise<number> {
+  const i = grams === null ? -1 : WEIGHT_BRACKETS_G.findIndex((max) => grams <= max);
+  return (i === -1 ? null : await colissimoPrice(WEIGHT_BRACKETS_G[i])) ?? shippingEuros();
+}
+
 /** Port de la commande : poids des articles relus en base, prix de la tranche du colis. */
 async function orderShipping(admin: Admin, lines: CartLine[]): Promise<number> {
   const { data, error } = await admin
@@ -66,8 +72,7 @@ async function orderShipping(admin: Admin, lines: CartLine[]): Promise<number> {
   if (error && error.code !== "42703") console.error("[boutique] poids des articles :", error.code, error.message);
   const rows = (error ? [] : (data ?? [])) as unknown as { id: string; product: { weight_g: number | null } | null }[];
   const weight = new Map(rows.map((r) => [r.id, r.product?.weight_g ?? null]));
-  const grams = parcelGrams(lines.map((l) => ({ weightG: weight.get(l.variantId), quantity: l.quantity })));
-  return shippingFor(grams, await shippingRates());
+  return parcelShipping(parcelGrams(lines.map((l) => ({ weightG: weight.get(l.variantId), quantity: l.quantity }))));
 }
 
 export type OrderItem = {

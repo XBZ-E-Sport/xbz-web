@@ -14,8 +14,8 @@ import { formatEuros } from "@/lib/money";
 import { bannerVersion, productBanner } from "@/lib/og-banners";
 import { productJsonLd } from "@/lib/product-seo";
 import { breadcrumbJsonLd, pageDescription } from "@/lib/seo";
-import { parcelGrams, shippingFor } from "@/lib/shipping";
-import { SHIPPING_COUNTRIES, shippingRates } from "@/lib/shop";
+import { parcelGrams } from "@/lib/shipping";
+import { SHIPPING_COUNTRIES, parcelShipping } from "@/lib/shop";
 import { absoluteUrl, localizedPath, pageMetadata } from "@/lib/site";
 import { isShopOpen } from "@/lib/stripe";
 
@@ -72,7 +72,7 @@ export default async function ProductPage({ params }: PageProps) {
   const purchasable = open && isPurchasable(product);
   const path = `/boutique/${product.slug}`;
   // Port de cet article seul (le panier recalcule pour tout le colis).
-  const shipping = shippingFor(parcelGrams([{ weightG: product.weightG, quantity: 1 }]), await shippingRates());
+  const shipping = await parcelShipping(parcelGrams([{ weightG: product.weightG, quantity: 1 }]));
 
   // Même adresse que l'og:image de la page (identifiant versionné compris).
   const banner = await productBanner(locale, product.slug);

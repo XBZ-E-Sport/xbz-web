@@ -329,7 +329,7 @@
     "personalizedNotice": "Ton panier contient {count, plural, one {un article personnalisé} other {# articles personnalisés}} : {count, plural, one {il n’ouvre} other {ils n’ouvrent}} pas droit à la rétractation (article L.221-28, 3° du Code de la consommation). Tes autres articles gardent leur droit de rétractation de 14 jours. Les garanties légales restent applicables à tous.",
     "personalizationOff": "Personnalisation indisponible — retire cet article.",
     "errPersonalization": "La personnalisation n’est plus proposée pour un article de ton panier. Retire-le, puis ajoute-le de nouveau sans personnalisation.",
-    "errShipping": "Les frais de port viennent d’être recalculés : vérifie le nouveau total ci-dessous, puis valide de nouveau ta commande.",
+    "errShipping": "Les frais de port viennent d’être recalculés : vérifie le nouveau total ci-dessus, puis valide de nouveau ta commande.",
     "printNumberShort": "n°"
   },
   "checkout": {

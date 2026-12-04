@@ -24,10 +24,13 @@ import {
   recordRefundFailure,
   releaseFromSession,
   reserveOrder,
+  parcelShipping,
+  shippingRates,
   shippingEuros,
   sweepStaleReservations,
   type Order,
 } from "@/lib/shop";
+import { shippingFor } from "@/lib/shipping";
 
 /** Faux client Supabase : chaque appel est noté ; les réponses sont réglées par test. */
 function fakeAdmin(opts: {
@@ -190,6 +193,19 @@ describe("buildCheckoutParams", () => {
   });
 });
 
+describe("port d'un colis", () => {
+  it("parcelShipping (une tranche) = shippingFor sur shippingRates (panier) pour tout poids", async () => {
+    vi.stubEnv("SHIPPING_FLAT_EUR", "9,9");
+    boxtal.price.mockImplementation(async (g) => (g === 2000 ? null : g / 100));
+    const rates = await shippingRates();
+    for (const g of [null, 150, 250, 251, 999, 1000, 1001, 1999, 2000, 4999, 29999, 30000, 30001]) {
+      expect(await parcelShipping(g), String(g)).toBe(shippingFor(g, rates));
+    }
+    boxtal.price.mockReset();
+    boxtal.price.mockResolvedValue(null);
+  });
+});
+
 describe("reserveOrder", () => {
   const lines = [{ variantId: "00000000-0000-4000-8000-000000000001", quantity: 2 }];
 
@@ -205,6 +221,7 @@ describe("reserveOrder", () => {
 
   it("port au poids : poids relus en base, prix Boxtal de la tranche, secours si un poids manque", async () => {
     vi.stubEnv("SHIPPING_FLAT_EUR", "9,9");
+    boxtal.price.mockClear();
     boxtal.price.mockImplementation(async (grams) => (grams === 1000 ? 7.2 : null));
     const v = lines[0].variantId;
     const weights = (w: number | null) =>
@@ -222,6 +239,8 @@ describe("reserveOrder", () => {
     const c = weights(null);
     await reserveOrder(c as unknown as Admin, lines, "fr");
     expect(c.calls[1].args).toMatchObject({ p_shipping: 9.9 });
+    // Un seul devis par commande : celui de la tranche du colis (jamais les 9 tranches).
+    expect(boxtal.price.mock.calls.map(([g]) => g)).toEqual([750, 1000]);
     boxtal.price.mockReset();
     boxtal.price.mockResolvedValue(null);
   });

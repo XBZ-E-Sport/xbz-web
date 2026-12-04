@@ -329,7 +329,7 @@
     "personalizedNotice": "Your basket contains {count, plural, one {a personalised item} other {# personalised items}}: {count, plural, one {it is} other {they are}} not covered by the right of withdrawal (Article L.221-28, 3° of the French Consumer Code). Your other items keep their 14-day right of withdrawal. The statutory guarantees apply to all of them.",
     "personalizationOff": "Personalisation unavailable — remove this item.",
     "errPersonalization": "Personalisation is no longer offered for an item in your basket. Remove it, then add it again without personalisation.",
-    "errShipping": "Shipping has just been recalculated: check the new total below, then confirm your order again.",
+    "errShipping": "Shipping has just been recalculated: check the new total above, then confirm your order again.",
     "printNumberShort": "No."
   },
   "checkout": {
