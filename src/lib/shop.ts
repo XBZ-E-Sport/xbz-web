@@ -130,11 +130,11 @@ const cents = (euros: number | string) => Math.round(Number(euros) * 100);
  * servie le temps de la régénération.
  */
 function stockChanged(): void {
+  // Panier et pages produit lisent le catalogue : ce tag suffit à les régénérer. Pas de
+  // revalidatePath sur elles : il périmerait aussi leurs devis Boxtal, et Boxtal en panne,
+  // elles afficheraient le prix de secours quand le paiement garde le dernier devis.
   revalidateTag(CACHE_TAGS.products, { expire: 0 });
   revalidateLocalizedPath("/boutique");
-  revalidateLocalizedPath("/boutique/panier");
-  // Pages produit : le stock (« épuisée », « plus que 2 pièces ») y est affiché.
-  revalidateLocalizedPath("/boutique/[slug]");
 }
 
 // --- 1. Réservation --------------------------------------------------------

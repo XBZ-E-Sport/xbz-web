@@ -283,12 +283,11 @@ async function saveVariants(admin: AdminClient, productId: string, formData: For
 }
 
 function revalidateBoutique() {
-  // Invalide le cache de données de la lecture publique (getProducts).
-  revalidateTag(CACHE_TAGS.products, "max");
+  // Invalide la lecture publique (getProducts) et donc panier et pages produit, sans
+  // revalidatePath sur elles (devis Boxtal gardés : voir stockChanged dans lib/shop).
+  revalidateTag(CACHE_TAGS.products, { expire: 0 });
   revalidateLocalizedPath("/admin/boutique");
   revalidateLocalizedPath("/boutique");
-  revalidateLocalizedPath("/boutique/panier");
-  revalidateLocalizedPath("/boutique/[slug]");
 }
 
 export async function createProduct(formData: FormData): Promise<AdminResult> {

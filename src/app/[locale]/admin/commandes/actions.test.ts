@@ -50,7 +50,7 @@ vi.mock("@/lib/adminguard", () => ({
     }),
   }),
 }));
-vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), unstable_cache: <T,>(fn: T) => fn }));
 vi.mock("@/lib/cache", async (orig) => ({ ...(await orig<typeof import("@/lib/cache")>()), revalidateLocalizedPath: vi.fn() }));
 vi.mock("@/lib/order-confirmation", () => ({ sendOrderConfirmation: db.confirm }));
 vi.mock("@/lib/withdrawal-server", () => ({ sendAck: vi.fn() }));
