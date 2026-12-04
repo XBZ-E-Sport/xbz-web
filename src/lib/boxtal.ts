@@ -52,10 +52,14 @@ async function quote(url: string): Promise<number> {
   return ttc;
 }
 
-/** Devis daté (`at`, ms), partagé entre requêtes et instances. */
-const cachedQuote = unstable_cache(async (url: string) => ({ ttc: await quote(url), at: Date.now() }), ["boxtal-cotation"], {
-  revalidate: 86400,
-});
+const datedQuote = async (url: string) => ({ ttc: await quote(url), at: Date.now() });
+/**
+ * Devis daté (`at`, ms), partagé entre requêtes et instances. `bind` : la clé de
+ * unstable_cache contient le code de la fonction, minifié autrement dans les pages et
+ * dans la route de paiement, qui ne partageraient plus le devis. Changer « v1 » si la
+ * forme du devis gardé change.
+ */
+const cachedQuote = unstable_cache(datedQuote.bind(null), ["boxtal-cotation-v1"], { revalidate: 86400 });
 
 /** Adresse du devis d'un colis de `grams`. */
 function quoteUrl(grams: number): string {

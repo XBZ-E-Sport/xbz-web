@@ -2,14 +2,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Cache de Next remplacé par un appel direct ; un test peut y substituer un devis déjà en cache.
-const cache = vi.hoisted(() => ({ hit: null as null | { ttc: number; at: number }, keys: [] as unknown[] }));
+const cache = vi.hoisted(() => ({ hit: null as null | { ttc: number; at: number }, keys: [] as unknown[], source: "" }));
 vi.mock("next/cache", () => ({
-  unstable_cache:
-    (fn: (url: string) => Promise<unknown>) =>
-    async (url: string) => {
+  unstable_cache: (fn: (url: string) => Promise<unknown>) => {
+    cache.source = String(fn);
+    return async (url: string) => {
       cache.keys.push(url);
       return cache.hit ?? fn(url);
-    },
+    };
+  },
 }));
 
 const { colissimoPrice, parseQuote, roundUpTenth } = await import("@/lib/boxtal");
@@ -40,6 +41,10 @@ describe("devis Boxtal", () => {
     expect(roundUpTenth(9.36)).toBe(9.4);
     expect(roundUpTenth(9.3)).toBe(9.3);
     expect(roundUpTenth(8.01)).toBe(8.1);
+  });
+
+  it("clé du cache indépendante du bundle : le code de la fonction n'y entre pas", () => {
+    expect(cache.source).toBe("function () { [native code] }");
   });
 
   it("sans clés : aucun appel, null (prix de secours)", async () => {

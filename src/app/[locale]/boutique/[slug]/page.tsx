@@ -23,8 +23,9 @@ import { isShopOpen } from "@/lib/stripe";
 // des tailles, livraison et retours — et ce que Google lit (prix, stock).
 //
 // Rendu statique régénéré (ISR), comme la liste : le back-office et chaque
-// mouvement de stock invalident ces pages (revalidateLocalizedPath
-// « /boutique/[slug] »). `force-static` : voir actualite/[slug].
+// mouvement de stock invalident le catalogue (tag « products »), donc ces pages.
+// Pas de revalidatePath sur elles : voir stockChanged (lib/shop). `force-static` :
+// voir actualite/[slug].
 export const dynamic = "force-static";
 export const revalidate = 3600;
 
