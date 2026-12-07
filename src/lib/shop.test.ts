@@ -226,12 +226,12 @@ describe("reserveOrder", () => {
     const v = lines[0].variantId;
     const weights = (w: number | null) =>
       fakeAdmin({ rpc: () => ({ data: order, error: null }), select: () => ({ data: [{ id: v, product: { weight_g: w } }] }) });
-    // 2 × 300 g + emballage 150 g = 750 g ; seule la tranche 1 kg a un devis ici → tranche 750 g au secours.
+    // 2 × 300 g + emballage 30 g = 630 g → tranche 750 g ; seule la tranche 1 kg a un devis ici, donc prix de secours.
     const a = weights(300);
     await reserveOrder(a as unknown as Admin, lines, "fr");
     expect(a.calls[0]).toMatchObject({ op: "select", table: "product_variants" });
     expect(a.calls[1].args).toMatchObject({ p_shipping: 9.9 });
-    // 2 × 400 g + 150 g = 950 g → tranche 1 kg, devis Boxtal.
+    // 2 × 400 g + 30 g = 830 g → tranche 1 kg, devis Boxtal.
     const b = weights(400);
     await reserveOrder(b as unknown as Admin, lines, "fr");
     expect(b.calls[1].args).toMatchObject({ p_shipping: 7.2 });

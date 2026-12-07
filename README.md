@@ -306,7 +306,7 @@ Sans `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET`, la boutique reste un aperç
 - **Frais de port au poids** — Colissimo à domicile, France métropolitaine et Corse
   uniquement (Stripe n'accepte que `FR`). Poids d'un article saisi dans Back-office →
   Boutique (migration `supabase/migration_frais_de_port_04122026.sql`) ; colis = articles +
-  150 g d'emballage, prix de sa tranche Colissimo (250 g … 30 kg) demandé à Boxtal et gardé
+  30 g de pochette plastique, prix de sa tranche Colissimo (250 g … 30 kg) demandé à Boxtal et gardé
   24 h, arrondi au 0,10 € supérieur. Le panier affiche ce port, la commande le fige à
   « Payer ». Produit sans poids, Boxtal sans clés ou en panne : `SHIPPING_FLAT_EUR`.
   Adresse d'outre-mer (97…, 98…) : signalée dans le back-office, à annuler et rembourser.

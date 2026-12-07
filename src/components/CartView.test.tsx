@@ -93,11 +93,11 @@ describe("CartView", () => {
   it("port au poids : tranche du colis (articles + emballage), recalculé quand le panier change", () => {
     const weighted = products.map((p) => ({ ...p, weightG: p.slug === "mug" ? 400 : 300 }));
     const rates = { brackets: [5, 6, 7, 8, 9, 10, 11, 12, 13], fallback: 9.9 };
-    // Mug 400 g + emballage 150 g = 550 g → tranche 750 g.
+    // Mug 400 g + emballage 30 g = 430 g → tranche 500 g.
     setCart([{ variantId: id(3), quantity: 1 }]);
     renderIntl(<CartView products={weighted} shipping={rates} open />);
-    expect(screen.getByRole("button", { name: /obligation de paiement · 21,99/ })).toBeTruthy();
-    // 2 mugs : 950 g → tranche 1 kg.
+    expect(screen.getByRole("button", { name: /obligation de paiement · 20,99/ })).toBeTruthy();
+    // 2 mugs : 830 g → tranche 1 kg.
     fireEvent.click(screen.getByRole("button", { name: /Ajouter une pièce/ }));
     expect(screen.getByRole("button", { name: /obligation de paiement · 37,98/ })).toBeTruthy();
   });

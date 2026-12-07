@@ -15,7 +15,7 @@ import { unstable_cache } from "next/cache";
 const OFFER = "POFRColissimoAccess";
 /** « Tissus, vêtements neufs » (catégories Boxtal). */
 const CONTENT_CODE = "40110";
-/** Carton standard, en cm. shortcut: dimensions provisoires, à remplacer par celles de l'atelier. */
+/** Taille du colis (pochette plastique remplie), en cm. shortcut: dimensions provisoires, à remplacer par celles de l'atelier. */
 const BOX = { longueur: 30, largeur: 25, hauteur: 10 };
 const FROM = { pays: "FR", code_postal: "76140", ville: "Petit-Quevilly", type: "entreprise" };
 const TO = { pays: "FR", code_postal: "75001", ville: "Paris", type: "particulier" };

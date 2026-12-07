@@ -6,8 +6,8 @@
 /** Tranches de poids Colissimo, en grammes (borne haute incluse). */
 export const WEIGHT_BRACKETS_G = [250, 500, 750, 1000, 2000, 5000, 10000, 15000, 30000] as const;
 
-/** Carton et calage, ajoutés au poids des articles. shortcut: valeur provisoire, à remplacer par la tare réelle de l'atelier. */
-export const PACKAGING_G = 150;
+/** Pochette plastique d'expédition (pas de carton), ajoutée au poids des articles. shortcut: estimation, à remplacer par la pochette pesée. */
+export const PACKAGING_G = 30;
 
 /** Prix TTC par tranche (même ordre que WEIGHT_BRACKETS_G) et prix de secours. */
 export type ShippingRates = { brackets: number[]; fallback: number };
